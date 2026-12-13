@@ -7,6 +7,7 @@
 
 ## Entry point
 - app/main.py exposes the FastAPI application instance as `app`.
+- The other modules in app/ are listed in the root CLAUDE.md.
 
 ## Routes
 - GET /: HTML health page

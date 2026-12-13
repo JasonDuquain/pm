@@ -55,8 +55,15 @@ PM_BASE_URL=http://localhost:8000 pytest tests/test_integration.py  # Integratio
 - `lib/api.ts` - API client functions
 - `lib/kanban.ts` - Data types (Card, Column, BoardData) and utilities
 
-**Backend (`backend/app/main.py`):**
-- Single file containing all routes, database setup, and AI integration
+**Backend (`backend/app/`):**
+- `main.py` - Assembles the app
+- `routes.py` - API routes
+- `board.py` - Board, column and card operations, shared by the API and the AI
+- `ai.py` - OpenRouter call, prompt, and applying AI actions
+- `db.py` - SQLite connection and schema
+- `models.py` - Request, response and AI action models
+- `static_files.py` - Serves the built frontend
+- `config.py` - Environment settings and paths
 - SQLite tables: users, boards, columns, cards
 - Key routes: `/api/board` (GET), `/api/columns/{id}` (CRUD), `/api/cards/{id}` (CRUD), `/api/chat` (AI)
 - Frontend static files served from `/` in production

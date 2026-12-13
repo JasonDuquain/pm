@@ -8,4 +8,4 @@ docker build -t $imageName $rootDir
 
 docker rm -f $appName *>$null
 
-docker run --name $appName --env-file "$rootDir\.env" -p 8000:8000 $imageName
+docker run --name $appName --env-file "$rootDir\.env" -p 127.0.0.1:8000:8000 $imageName
