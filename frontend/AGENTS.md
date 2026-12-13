@@ -19,14 +19,16 @@
   - Owns board state (initialData from lib/kanban)
   - Handles drag-and-drop, column rename, add/delete cards
   - Uses DndContext + DragOverlay
+  - Full-width, full-height layout; the AI assistant panel can be hidden from the header
 - KanbanColumn: src/components/KanbanColumn.tsx
   - Droppable column surface
   - Renders column header, cards list, and NewCardForm
 - KanbanCard: src/components/KanbanCard.tsx
   - Sortable card
-  - Displays title/details and a remove button
+  - Displays title/details and a delete icon button
 - KanbanCardPreview: src/components/KanbanCardPreview.tsx
   - Visual preview used in drag overlay
+- Icons: src/components/icons.tsx (inline SVGs, no icon library)
 - NewCardForm: src/components/NewCardForm.tsx
   - Inline form to add cards (title required, details optional)
 

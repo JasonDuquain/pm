@@ -175,3 +175,7 @@ cython_debug/
 .DS_Store
 backend/data/
 
+
+# Claude Code personal settings
+.claude/settings.local.json
+.claude/*.local.md

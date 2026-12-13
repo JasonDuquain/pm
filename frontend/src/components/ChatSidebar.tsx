@@ -1,89 +1,86 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
+import { SendIcon } from "@/components/icons";
 import type { ChatMessage } from "@/lib/api";
-
-const initialFormState = { message: "" };
 
 type ChatSidebarProps = {
   messages: ChatMessage[];
-  onSend: (message: string) => void;
-  isSending?: boolean;
-  error?: string | null;
+  /** Send a message, returning whether it worked. */
+  onSend: (message: string) => Promise<boolean>;
+  canEdit: boolean;
 };
 
-export const ChatSidebar = ({
-  messages,
-  onSend,
-  isSending = false,
-  error,
-}: ChatSidebarProps) => {
-  const [formState, setFormState] = useState(initialFormState);
+export const ChatSidebar = ({ messages, onSend, canEdit }: ChatSidebarProps) => {
+  const [draft, setDraft] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  useEffect(() => {
+    if (listRef.current) {
+      listRef.current.scrollTop = listRef.current.scrollHeight;
+    }
+  }, [messages]);
+
+  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const trimmed = formState.message.trim();
-    if (!trimmed || isSending) {
+    const message = draft.trim();
+    if (!message || isSending) {
       return;
     }
-    onSend(trimmed);
-    setFormState(initialFormState);
+    setDraft("");
+    setIsSending(true);
+    const succeeded = await onSend(message);
+    setIsSending(false);
+    if (!succeeded) {
+      // Give the message back, unless another has been started.
+      setDraft((current) => current || message);
+    }
   };
 
   return (
-    <aside className="flex max-h-[calc(100vh-160px)] flex-col overflow-hidden rounded-[28px] border border-[var(--stroke)] bg-white/90 p-5 shadow-[var(--shadow)] backdrop-blur">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.35em] text-[var(--gray-text)]">
-            AI Assistant
-          </p>
-          <h2 className="mt-2 font-display text-2xl font-semibold text-[var(--navy-dark)]">
-            Chat
-          </h2>
-        </div>
-        <div className="rounded-full border border-[var(--stroke)] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--primary-blue)]">
-          Live
-        </div>
-      </div>
+    <aside className="flex h-[480px] flex-col p-4 lg:h-full" aria-label="AI assistant">
+      <h2 className="font-display text-base font-semibold text-[var(--navy-dark)]">
+        AI assistant
+      </h2>
 
-      <div className="mt-5 flex flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-[var(--stroke)] bg-[var(--surface)] p-4">
+      <div
+        ref={listRef}
+        aria-live="polite"
+        className="mt-3 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto"
+      >
         {messages.length === 0 ? (
           <p className="text-sm leading-6 text-[var(--gray-text)]">
-            Ask the assistant to create, move, or update cards.
+            {canEdit
+              ? "Ask about this board, or ask for changes, such as “Add a high priority card to fix the login page, due Friday”."
+              : "Ask about this board. You can view it, so the assistant cannot make changes for you."}
           </p>
         ) : (
           messages.map((message, index) => (
             <div
-              key={`${message.role}-${index}`}
+              key={index}
               className={
                 message.role === "user"
-                  ? "self-end rounded-2xl bg-[var(--primary-blue)] px-4 py-3 text-sm text-white"
-                  : "self-start rounded-2xl border border-[var(--stroke)] bg-white px-4 py-3 text-sm text-[var(--navy-dark)]"
+                  ? "ml-6 self-end rounded-xl bg-[var(--navy-dark)] px-3 py-2 text-sm text-white"
+                  : "mr-6 self-start rounded-xl bg-[var(--column)] px-3 py-2 text-sm text-[var(--navy-dark)]"
               }
             >
-              <p className="text-[10px] font-semibold uppercase tracking-[0.25em] text-white/70">
+              <p className="text-xs font-semibold opacity-70">
                 {message.role === "user" ? "You" : "Assistant"}
               </p>
-              <p className={message.role === "user" ? "mt-2 text-white" : "mt-2 text-[var(--navy-dark)]"}>
+              <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">
                 {message.content}
               </p>
             </div>
           ))
         )}
+        {isSending ? <p className="text-sm text-[var(--gray-text)]">Thinking...</p> : null}
       </div>
 
-      {error ? (
-        <p className="mt-4 text-xs font-semibold text-[var(--secondary-purple)]">
-          {error}
-        </p>
-      ) : null}
-
-      <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-3">
+      <form onSubmit={handleSubmit} className="relative mt-3">
         <textarea
-          value={formState.message}
-          onChange={(event) =>
-            setFormState((prev) => ({ ...prev, message: event.target.value }))
-          }
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
@@ -92,15 +89,18 @@ export const ChatSidebar = ({
           }}
           placeholder="Ask the assistant"
           rows={3}
-          className="w-full resize-none rounded-2xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]"
+          maxLength={4000}
+          className="w-full resize-none rounded-xl border border-[var(--navy-dark)]/20 bg-white py-2 pl-3 pr-12 text-sm text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]"
           aria-label="Chat message"
         />
         <button
           type="submit"
           disabled={isSending}
-          className="rounded-full bg-[var(--secondary-purple)] px-4 py-2 text-xs font-semibold uppercase tracking-[0.25em] text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+          aria-label={isSending ? "Sending" : "Send"}
+          title="Send"
+          className="absolute bottom-3 right-2 rounded-lg bg-[var(--secondary-purple)] p-2 text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {isSending ? "Sending" : "Send"}
+          <SendIcon />
         </button>
       </form>
     </aside>

@@ -1,9 +1,12 @@
 from fastapi import APIRouter
 
-from app.routes import board, chat, static
+from . import accounts, admin, boards, cards, chat
 
-api_router = APIRouter()
-api_router.include_router(board.router)
-api_router.include_router(chat.router)
+router = APIRouter()
+for module in (accounts, admin, boards, cards, chat):
+    router.include_router(module.router)
 
-static_router = static.router
+
+@router.get("/health")
+def health_check() -> dict:
+    return {"status": "ok"}

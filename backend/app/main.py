@@ -1,15 +1,15 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
-from app.database import init_db
-from app.routes import api_router, static_router
-from app.routes.static import get_static_dir
+from . import routes, static_files
+from .boards import InvalidChange
+from .db import init_db
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(_app: FastAPI):
     init_db()
     yield
 
@@ -17,29 +17,13 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 
-def _mount_static_assets(static_dir) -> None:
-    next_assets = static_dir / "_next"
-    if next_assets.exists():
-        app.mount("/_next", StaticFiles(directory=next_assets), name="next-assets")
-    static_assets = static_dir / "static"
-    if static_assets.exists():
-        app.mount("/static", StaticFiles(directory=static_assets), name="static-assets")
+@app.exception_handler(InvalidChange)
+def invalid_change(_request: Request, exc: InvalidChange) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, status_code=400)
 
 
-STATIC_DIR = get_static_dir()
-if STATIC_DIR:
-    _mount_static_assets(STATIC_DIR)
-
-
-@app.get("/health")
-def health_check() -> dict:
-    return {"status": "ok"}
-
-
-@app.get("/api/hello")
-def hello() -> dict:
-    return {"message": "Hello from FastAPI"}
-
-
-app.include_router(api_router)
-app.include_router(static_router)
+app.include_router(routes.router)
+if static_files.STATIC_DIR:
+    static_files.mount_static_assets(app, static_files.STATIC_DIR)
+# Last, because it has a catch-all route.
+app.include_router(static_files.router)
