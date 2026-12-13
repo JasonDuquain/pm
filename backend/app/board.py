@@ -255,7 +255,10 @@ def move_card(
 ) -> None:
     source_ids = _card_ids(conn, source_column_id)
     source_ids.remove(card_id)
-    target_ids = _card_ids(conn, target_column_id)
+    if target_column_id == source_column_id:
+        target_ids = source_ids
+    else:
+        target_ids = _card_ids(conn, target_column_id)
     _insert_at(target_ids, card_id, position)
 
     conn.execute(

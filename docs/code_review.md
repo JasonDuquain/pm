@@ -2,7 +2,7 @@
 
 Date: 2026-12-13. Scope: the whole repo at commit `cd26b1e` (backend, frontend, tests, Docker, scripts, docs). The findings describe the code at that commit.
 
-**Status:** C1, C2, H6 and M5 are fixed. H7 was found while fixing M5 and is still open. Line numbers for `backend/app/main.py` refer to the version before the M5 split.
+**Status:** C1, C2, H6, H7 and M5 are fixed. H7 was found while fixing M5. Line numbers for `backend/app/main.py` refer to the version before the M5 split.
 
 ## Summary
 
@@ -127,21 +127,21 @@ The port is published on every network interface, and the API has no authenticat
 **Action**
 - [x] Publish as `127.0.0.1:8000:8000`, matching the "runs locally" requirement.
 
-### H7. Reordering a card within its column is saved wrongly
+### H7. Reordering a card within its column is saved wrongly (fixed)
 `move_card` in `backend/app/board.py` (originally `main.py:554-573` and `844-863`). Reproduced through the API.
 
-The list of cards in the target column still contains the card being moved, so it ends up in the list twice and the later, old position wins:
+The list of cards in the target column still contained the card being moved, so it ended up in the list twice and the later position won:
 
 | Column 1, 2, 3 | Expected | Saved |
 |---|---|---|
 | Move 3 to the top | 3, 1, 2 | 1, 2, 3 (no change) |
 | Move 1 to the end | 2, 3, 1 | 2, 1, 3 |
 
-Moves between columns are not affected. The M5 split kept this behaviour.
+Moves between columns were not affected.
 
 **Action**
-- [ ] Remove the card from the target list before inserting it.
-- [ ] Add tests for moving up, down and to the end of the same column.
+- [x] Remove the card from the target list before inserting it.
+- [x] Add tests for moving up, down and to the end of the same column.
 
 ## Medium
 
@@ -284,7 +284,7 @@ Not defects now, but they must change before the app is used beyond one local ma
 
 1. **Safety:** C1, C2, H6. Done.
 2. **Test foundation:** M10, so later changes are protected.
-3. **Data and failures:** H7, H1, H2, H3, H4, M1, M2, M3.
+3. **Data and failures:** H7 is done; H1, H2, H3, H4, M1, M2, M3.
 4. **Backend cleanup:** M5 is done; M4, M6, M8 and M9 can now be done in the new modules.
 5. **Missing feature:** H5, with M7 and M13.
 6. **Upkeep:** M11, M12, then the Low items.

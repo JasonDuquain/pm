@@ -1,8 +1,10 @@
 import os
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
+from backend.app import board as board_store
 from backend.app import db
 from backend.app import main as main_module
 
@@ -83,3 +85,31 @@ def test_delete_column_removes_cards(tmp_path: Path) -> None:
     assert column_id not in {column["id"] for column in updated["columns"]}
     for card_id in card_ids:
         assert card_id not in updated["cards"]
+
+
+@pytest.mark.parametrize(
+    ("start", "position", "expected"),
+    [
+        (2, 0, [2, 0, 1]),
+        (0, 1, [1, 0, 2]),
+        (0, 2, [1, 2, 0]),
+        (0, None, [1, 2, 0]),
+        (1, 1, [0, 1, 2]),
+    ],
+)
+def test_reorder_card_within_column(
+    tmp_path: Path, start: int, position: int | None, expected: list[int]
+) -> None:
+    client = _make_client(tmp_path)
+    column_id = int(client.get("/api/board").json()["columns"][0]["id"])
+    client.post("/api/cards", json={"column_id": column_id, "title": "Third"})
+    card_ids = client.get("/api/board").json()["columns"][0]["cardIds"]
+
+    # The AI may omit the position, so move through the shared function.
+    conn = db.connect_db()
+    board_store.move_card(conn, int(card_ids[start]), column_id, column_id, position)
+    conn.commit()
+    conn.close()
+
+    updated = client.get("/api/board").json()["columns"][0]["cardIds"]
+    assert updated == [card_ids[index] for index in expected]
