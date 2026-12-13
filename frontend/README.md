@@ -1,15 +1,3 @@
-# Kanban Studio
+# Kanban Studio frontend
 
-## Run
-
-```bash
-npm install
-npm run dev
-```
-
-## Tests
-
-```bash
-npm run test:unit
-npm run test:e2e
-```
+See the root [CLAUDE.md](../CLAUDE.md) for how to run and test it.

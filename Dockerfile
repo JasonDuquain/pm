@@ -24,6 +24,12 @@ RUN uv pip install --system -r /app/backend/requirements.txt
 COPY backend /app/backend
 COPY --from=frontend-build /app/frontend/out /app/frontend/out
 
+RUN useradd --create-home appuser
+
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+
+# Start as root only to take ownership of the data, as older volumes belong to root.
+CMD ["sh", "-c", "mkdir -p data && chown -R appuser:appuser data && exec setpriv --reuid=appuser --regid=appuser --init-groups uvicorn app.main:app --host 0.0.0.0 --port 8000"]

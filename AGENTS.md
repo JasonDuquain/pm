@@ -3,19 +3,15 @@
 ## Business Requirements
 
 This project is building a Project Management App. Key features:
-- A user can sign in
-- When signed in, the user sees a Kanban board representing their project
-- The Kanban board has fixed columns that can be renamed
-- The cards on the Kanban board can be moved with drag and drop, and edited
-- There is an AI chat feature in a sidebar; the AI is able to create / edit / move one or more cards
+- Users register and sign in. Admins can manage other users' accounts
+- Each user can have several Kanban boards, and share them with others as editors or viewers
+- Columns can be added, renamed, reordered and deleted
+- Cards can be moved with drag and drop, and edited. They have a priority, due date, assignee, labels, checklist and comments
+- There is an AI chat feature in a sidebar; the AI is able to create / edit / move / archive / delete cards, and add or rename columns
 
 ## Limitations
 
-For the MVP, there will only be a user sign in (hardcoded to 'user' and 'password') but the database will support multiple users for future.
-
-For the MVP, there will only be 1 Kanban board per signed in user.
-
-For the MVP, this will run locally (in a docker container)
+The app runs locally, in a docker container. It is not hardened for the internet: there is no HTTPS or limit on sign-in attempts, and the demo account has a public password.
 
 ## Technical Decisions
 
@@ -27,10 +23,6 @@ For the MVP, this will run locally (in a docker container)
 - Use `openai/gpt-oss-120b` as the model
 - Use SQLLite local database for the database, creating a new db if it doesn't exist
 - Start and Stop server scripts for Mac, PC, Linux in scripts/
-
-## Starting Point
-
-A working MVP of the frontend has been built and is already in frontend. This is not yet designed for the Docker setup. It's a pure frontend-only demo.
 
 ## Color Scheme
 

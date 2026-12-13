@@ -1,39 +1,20 @@
-# Database model (proposal)
+# Database model
 
-This proposal is for the MVP and targets SQLite.
+SQLite. The schema is defined in `backend/app/migrations.py`, which is the source of truth. `kanban-schema.json` and `ai-structured-output.json` in this folder describe the original MVP and are kept for history.
 
-## Goals
-- Support multiple users in the database.
-- Enforce one board per user for the MVP.
-- Keep ordering stable for columns and cards.
+| Table | Holds | Notes |
+|---|---|---|
+| `users` | Accounts | Usernames are unique, ignoring case. Passwords are hashed with scrypt |
+| `sessions` | Sign-ins | Only a hash of the cookie's token is stored. They last 7 days |
+| `boards` | Boards | |
+| `board_members` | Who is on each board | Role is `owner`, `editor` or `viewer`. A board has one owner |
+| `columns` | Columns | `is_done` marks cards in the column as finished. `wip_limit` is optional |
+| `cards` | Cards | `archived` hides a card without deleting it |
+| `labels`, `card_labels` | Labels, and which cards have them | Labels belong to a board |
+| `checklist_items`, `comments` | Parts of a card | |
+| `activity` | Log of changes to a board | `via_ai` marks changes made by the assistant |
 
-## Tables
-
-### users
-- Stores account records (future-ready).
-- `username` is unique.
-
-### boards
-- One board per user (unique `user_id`).
-- Title stored for future multi-board expansion.
-
-### columns
-- Ordered by `position` within a board.
-- Renaming columns updates the `title`.
-
-### cards
-- Linked to columns, ordered by `position` within a column.
-- `details` is a required text field (empty string allowed).
-- `archived` is a soft-delete flag for future use.
-
-## Ordering strategy
-- `position` is an integer, starting at 0 and incremented by 1.
-- Reordering updates affected `position` values within the parent scope.
-
-## Migration approach
-- Use SQLite DDL migrations tracked by version.
-- Store version in `PRAGMA user_version` and increment on migration.
-- Keep migrations idempotent and forward-only.
-
-## JSON schema reference
-- See docs/kanban-schema.json
+## Rules
+- **Order:** `position` starts at 0 within a board (columns) or column (cards), and is renumbered after each change. Archived cards are left out.
+- **Deleting:** removing a board, column or card also removes what is inside it. Deleting a user removes the boards they own, but keeps their comments and activity on other boards, shown as "Deleted user".
+- **Migrations:** `PRAGMA user_version` counts the scripts in `MIGRATIONS` that have run. New ones run at startup, in a single transaction.

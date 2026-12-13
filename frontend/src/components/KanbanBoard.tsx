@@ -41,8 +41,7 @@ export type KanbanBoardProps = {
   onAddColumn: (title: string) => void;
 };
 
-/** Prefer what is under the pointer, and cards over the column they are in. */
-const collisionDetection: CollisionDetection = (args) => {
+const detectCollisions: CollisionDetection = (args) => {
   const others = {
     ...args,
     droppableContainers: args.droppableContainers.filter(
@@ -59,13 +58,26 @@ const collisionDetection: CollisionDetection = (args) => {
   return closestCorners(others);
 };
 
-const toDropTarget = ({ active, over }: DragEndEvent): DropTarget | null => {
+/**
+ * Prefer what is under the pointer, and cards over the column they are in. Each
+ * collision also says whether the drop would be after, rather than before, the card.
+ */
+const collisionDetection: CollisionDetection = (args) => {
+  // Keyboard drags have no pointer, so use the top of the dragged card.
+  const y = args.pointerCoordinates?.y ?? args.collisionRect.top;
+  return detectCollisions(args).map((collision) => {
+    const rect = args.droppableRects.get(collision.id);
+    const after = rect !== undefined && y > rect.top + rect.height / 2;
+    return { ...collision, data: { ...collision.data, after } };
+  });
+};
+
+const toDropTarget = ({ over, collisions }: DragEndEvent): DropTarget | null => {
   if (!over) {
     return null;
   }
   const { columnId, cardId } = over.data.current as DropTarget;
-  const draggedTop = active.rect.current.translated?.top ?? 0;
-  return { columnId, cardId, after: draggedTop > over.rect.top + over.rect.height / 2 };
+  return { columnId, cardId, after: collisions?.[0]?.data?.after };
 };
 
 const NewColumnForm = ({ onAdd }: { onAdd: (title: string) => void }) => {

@@ -1,5 +1,7 @@
 # Project plan (detailed)
 
+> This is the plan for the original single-board MVP, kept for history. See CLAUDE.md for how the app works now.
+
 This plan is the single source of truth for the MVP. Each part includes a checklist, tests, and success criteria. Target 80% unit test coverage when it is sensible and adds value; prioritize robust integration testing and meaningful unit tests over coverage metrics.
 
 ## Part 1: Plan (current)

@@ -2,7 +2,7 @@
 
 Date: 2026-12-13. Scope: the whole repo at commit `cd26b1e` (backend, frontend, tests, Docker, scripts, docs). The findings describe the code at that commit.
 
-**Status:** C1, C2, H6, H7 and M5 are fixed. H7 was found while fixing M5. Line numbers for `backend/app/main.py` refer to the version before the M5 split.
+**Status:** Everything is fixed except the unticked boxes: sending the AI schema (H1), dependency updates (M11), pinned Python and Node versions (M12), the gray text colour (M13) and the duplicate scripts (L7). The app was largely rewritten to add accounts and several boards, so some fixes differ from the action described, and file and line references are to the original code.
 
 ## Summary
 
@@ -65,7 +65,7 @@ One user can trigger this, since renaming a column sends a request per keystroke
 
 ## High
 
-### H1. An unexpected AI reply causes a 500
+### H1. An unexpected AI reply causes a 500 (mostly fixed)
 `backend/app/main.py:384, 415, 470-585`. Reproduced.
 
 Each of these returned a bare `500 Internal Server Error`:
@@ -78,30 +78,30 @@ Each of these returned a bare `500 Internal Server Error`:
 The schema in `docs/ai-structured-output.json` is never sent to OpenRouter, so only the prompt keeps replies in shape.
 
 **Action**
-- [ ] Use integer IDs in the action models, so bad IDs fail validation.
-- [ ] Turn `ValidationError` and JSON errors into a 502 with a clear message.
+- [x] Use integer IDs in the action models, so bad IDs fail validation.
+- [x] Turn `ValidationError` and JSON errors into a 502 with a clear message.
 - [ ] Send the schema through `response_format`, after confirming that the model's provider supports it.
-- [ ] Add a test for each case above.
+- [x] Add a test for each case above.
 
-### H2. Failures are hidden from the user
+### H2. Failures are hidden from the user (fixed)
 `frontend/src/app/page.tsx:38-49, 102-105, 124-127, 138-141, 168-171, 278`. Reproduced.
 
 - When a save fails, the handler sets an error and then calls `refreshBoard()`, which clears it at once. The user never sees it.
 - When the first board load fails, the page shows "Loading your board" forever, with no error or retry.
 
 **Action**
-- [ ] Do not clear the error when refreshing after a failure.
-- [ ] Show an error with a retry button when the board cannot load.
-- [ ] Add a test for each.
+- [x] Do not clear the error when refreshing after a failure.
+- [x] Show an error with a retry button when the board cannot load.
+- [x] Add a test for each.
 
-### H3. Stopping the app deletes the board
+### H3. Stopping the app deletes the board (fixed)
 `scripts/start-*`, `scripts/stop-*`. By reading.
 
 The database lives inside the container and no volume is mounted. The stop scripts run `docker rm -f`, and so do the start scripts before launching, so either one discards all data.
 
 **Action**
-- [ ] Mount a named volume at `/app/backend/data` in all three start scripts.
-- [ ] Document how to reset the data.
+- [x] Mount a named volume at `/app/backend/data` in all three start scripts.
+- [x] Document how to reset the data.
 
 ### H4. Every card change replaces the page with a loading screen (fixed)
 `frontend/src/app/page.tsx:39, 278`. Reproduced.
@@ -111,13 +111,13 @@ Adding, moving or deleting a card calls `refreshBoard()`, which sets `isLoading`
 **Action**
 - [x] Show the loading screen only when there is no board yet, and refresh in the background otherwise.
 
-### H5. Cards cannot be edited in the UI
+### H5. Cards cannot be edited in the UI (fixed)
 `frontend/src/components/KanbanCard.tsx`. Reproduced: there is no edit control.
 
 `AGENTS.md` requires cards to be editable. The API and `updateCard` support it, but today only the AI can change a card's text.
 
 **Action**
-- [ ] Add inline editing of title and details, with unit and E2E tests.
+- [x] Add inline editing of title and details, with unit and E2E tests.
 
 ### H6. The app is exposed to the local network (fixed)
 `scripts/start-*` (`-p 8000:8000`). The all-interfaces binding was observed in `docker ps`; access from another device was not tested.
@@ -145,32 +145,32 @@ Moves between columns were not affected.
 
 ## Medium
 
-### M1. Column rename saves on every keystroke
+### M1. Column rename saves on every keystroke (fixed)
 `frontend/src/components/KanbanColumn.tsx:48-53`, `page.tsx:94`. Reproduced: 7 keys sent 7 PATCH requests.
 
 Overlapping requests can hit C2 or arrive out of order and save an old title. Clearing the field saves an empty title.
 
-- [ ] Save on blur or Enter, and restore the old title if it is empty.
+- [x] Save on blur or Enter, and restore the old title if it is empty.
 
-### M2. A chat reply can bring back old board state
+### M2. A chat reply can bring back old board state (fixed)
 `backend/app/main.py:621-633`, `page.tsx:201`. Reproduced in the UI with a mocked reply.
 
 When the AI takes no action, the backend returns the board as it was before the AI call, and the frontend always applies it. A card deleted while waiting reappeared on screen. The database stays correct.
 
-- [ ] Re-read the board after the AI call, or return it only when actions were applied.
+- [x] Re-read the board after the AI call, or return it only when actions were applied.
 
-### M3. The AI can claim success when nothing happened
+### M3. The AI can claim success when nothing happened (fixed)
 `backend/app/main.py:472, 509, 533, 540, 586`. Reproduced: deleting card 9999 returned "Done!".
 
-- [ ] Report skipped actions in the response and show them in the chat.
+- [x] Report skipped actions in the response and show them in the chat.
 
-### M4. Input is not validated
+### M4. Input is not validated (fixed)
 `backend/app/main.py:23-54`. Reproduced for empty titles; the rest by reading.
 
 Empty card and column titles are accepted. Titles, details, chat messages and history have no length limit, and the full history is sent to the paid AI service each time.
 
-- [ ] Add `Field(min_length=1, max_length=...)` to titles and limits to the other fields.
-- [ ] Send only the most recent chat messages.
+- [x] Add `Field(min_length=1, max_length=...)` to titles and limits to the other fields.
+- [x] Send only the most recent chat messages.
 
 ### M5. `main.py` mixes everything and repeats its core logic (fixed)
 `backend/app/main.py` (947 lines). By reading.
@@ -180,34 +180,34 @@ Models, schema, queries, AI client, prompt, routes and static files share one fi
 - [x] Split into `config.py`, `models.py`, `db.py`, `board.py`, `ai.py`, `routes.py` and `static_files.py`, with `main.py` only assembling the app.
 - [x] Have the API and AI actions share one function per card operation.
 
-### M6. First load can race for a new user
+### M6. First load can race for a new user (fixed)
 `backend/app/main.py:237-285`. Reproduced: 3 `UNIQUE constraint failed: boards.user_id` errors across 8 rounds of parallel first loads.
 
 Users, boards and sample cards are created inside `GET /api/board`. Deleting every column also makes the sample data return on the next load (reproduced through the API; the UI cannot delete columns).
 
-- [ ] Create the user, board and sample data in one transaction, only when the board is first created.
+- [x] Create the user, board and sample data in one transaction, only when the board is first created.
 
-### M7. Saving happens inside a React state updater
+### M7. Saving happens inside a React state updater (fixed)
 `frontend/src/components/KanbanBoard.tsx:107-114`. By reading.
 
 `onMoveCard` makes an API call from within `setBoard((prev) => ...)`. Updaters must be pure, and React may run them twice in development, which would send the move twice.
 
-- [ ] Work out the new columns first, then set state and call `onMoveCard` separately.
+- [x] Work out the new columns first, then set state and call `onMoveCard` separately.
 
-### M8. Unknown API paths return the web page
+### M8. Unknown API paths return the web page (fixed)
 `backend/app/main.py:929`. Reproduced: `GET /api/nope` returns 200 with HTML.
 
-- [ ] Return a JSON 404 for unmatched `/api/` paths.
+- [x] Return a JSON 404 for unmatched `/api/` paths.
 
-### M9. Schema does not match the design
+### M9. Schema does not match the design (fixed)
 `backend/app/main.py:148-211`, `docs/DB_MODEL.md`, `docs/kanban-schema.json`. By reading.
 
 SQLite ignores foreign keys unless told otherwise, and the code never runs `PRAGMA foreign_keys = ON`. The documented indexes and `user_version` tracking do not exist. This matters more once H3 makes databases long-lived.
 
-- [ ] Turn on foreign keys for each connection.
-- [ ] Add the indexes and version number, or remove them from the docs.
+- [x] Turn on foreign keys for each connection.
+- [x] Add the indexes and version number, or remove them from the docs.
 
-### M10. Tests are fragile and miss the failure paths
+### M10. Tests are fragile and miss the failure paths (fixed)
 `backend/tests/`, `frontend/playwright.config.ts`, `frontend/tests/kanban.spec.ts`. Reproduced where noted.
 
 - Tests set `PM_DB_PATH` in `os.environ` and never restore it. `test_chat_api.py` fails when run alone on an empty database (reproduced).
@@ -219,11 +219,11 @@ SQLite ignores foreign keys unless told otherwise, and the code never runs `PRAG
 
 Actions:
 
-- [ ] Add a `conftest.py` with a client fixture that uses `monkeypatch` and a temporary database.
-- [ ] Add a pytest config so one documented command works.
-- [ ] Pick the Playwright start script by platform, or expect a running server.
-- [ ] Reset data for E2E runs, and reload after the move before asserting.
-- [ ] Add `vitest/globals` to the TypeScript types.
+- [x] Add a `conftest.py` with a client fixture that uses `monkeypatch` and a temporary database.
+- [x] Add a pytest config so one documented command works.
+- [x] Pick the Playwright start script by platform, or expect a running server.
+- [x] Reset data for E2E runs, and reload after the move before asserting.
+- [x] Add `vitest/globals` to the TypeScript types.
 
 ### M11. Dependencies have known vulnerabilities
 `frontend/package.json`. Reproduced with `npm audit`: 26 in total (5 critical, 14 high, 6 moderate, 1 low), of which 6 are in production dependencies, including `next` 16.1.6.
@@ -232,7 +232,7 @@ Production serves a static export and no Next.js server, so server-side Next.js 
 
 - [ ] Update `next` and `eslint-config-next` together (audit suggests 16.5.1), run `npm audit fix`, then retest.
 
-### M12. Docker image is not reproducible or minimal
+### M12. Docker image is not reproducible or minimal (mostly fixed)
 `Dockerfile`, `backend/requirements.txt`, `.dockerignore`. Running as root and the test tools were confirmed in the container; the rest by reading.
 
 - Python dependencies have no versions, so a rebuild can break without a code change.
@@ -245,10 +245,10 @@ Actions:
 
 - [ ] Pin Python dependencies with a `uv` lock file, and separate the test dependencies.
 - [ ] Move to a supported Node LTS image.
-- [ ] Run as a non-root user that owns the data folder.
-- [ ] Exclude `backend/data`, `backend/tests`, `frontend/out` and `.env*` in `.dockerignore`.
+- [x] Run as a non-root user that owns the data folder.
+- [x] Exclude `backend/data`, `backend/tests`, `frontend/out` and `.env*` in `.dockerignore`.
 
-### M13. Accessibility gaps
+### M13. Accessibility gaps (mostly fixed)
 By reading, except the label colour, which was measured.
 
 - The "Assistant" label in chat is 70% white on a white bubble, so it cannot be read (`ChatSidebar.tsx:64`).
@@ -259,18 +259,18 @@ By reading, except the label colour, which was measured.
 Actions:
 
 - [x] Fix the label colour.
-- [ ] Link the login labels.
-- [ ] Add dnd-kit's `KeyboardSensor`.
+- [x] Link the login labels.
+- [x] Add dnd-kit's `KeyboardSensor`.
 - [ ] Decide whether to darken the gray, as it is part of the agreed colour scheme.
 
 ## Low
 
-- [ ] **L1. Failed chats pollute history.** "Something went wrong" is stored as an assistant message and sent to the AI next time, and the error is also shown twice (`page.tsx:205-209`).
-- [ ] **L2. Chat does not scroll** to the newest message (`ChatSidebar.tsx:49`).
-- [ ] **L3. The prompt repeats the board.** Columns and cards are sent as a summary and again as indented JSON, which costs extra tokens (`main.py:425-455`).
-- [ ] **L4. Unused or redundant code.** `/api/hello`, the pointless `useMemo` calls (`page.tsx:174`, `KanbanBoard.tsx:52`), and `initialData` and `createId`, which are only needed by tests and the no-API fallback.
-- [ ] **L5. Warnings.** Six unused `err` variables in `page.tsx`, and the deprecated `@app.on_event` (`main.py:599`), which should become a lifespan handler.
-- [ ] **L6. Stale docs.** `frontend/AGENTS.md` says the app is in-memory only, `backend/AGENTS.md` omits the board and chat routes, and the README does not mention `.env`.
+- [x] **L1. Failed chats pollute history.** "Something went wrong" is stored as an assistant message and sent to the AI next time, and the error is also shown twice (`page.tsx:205-209`).
+- [x] **L2. Chat does not scroll** to the newest message (`ChatSidebar.tsx:49`).
+- [x] **L3. The prompt repeats the board.** Columns and cards are sent as a summary and again as indented JSON, which costs extra tokens (`main.py:425-455`).
+- [x] **L4. Unused or redundant code.** `/api/hello`, the pointless `useMemo` calls (`page.tsx:174`, `KanbanBoard.tsx:52`), and `initialData` and `createId`, which are only needed by tests and the no-API fallback.
+- [x] **L5. Warnings.** Six unused `err` variables in `page.tsx`, and the deprecated `@app.on_event` (`main.py:599`), which should become a lifespan handler.
+- [x] **L6. Stale docs.** `frontend/AGENTS.md` says the app is in-memory only, `backend/AGENTS.md` omits the board and chat routes, and the README does not mention `.env`.
 - [ ] **L7. Repo hygiene.** `frontend/test-results/.last-run.json` is committed and should be ignored. The Mac and Linux scripts are identical and could be shared.
 
 ## Accepted for the MVP
@@ -280,6 +280,10 @@ Not defects now, but they must change before the app is used beyond one local ma
 - Credentials are hardcoded in the browser code and the API has no authentication (see H6).
 - Reloading the page signs the user out.
 - Card text goes into the AI prompt, so a card could contain instructions to the AI. The damage is limited to the user's own board.
+
+## Found later
+
+- [ ] **The board can scroll sideways by itself during a drag.** A card dropped on the top half of a card in another column then sometimes lands at the end of the column instead. In failing runs the board had scrolled 85 px during the drag, with the pointer nowhere near its edge. dnd-kit's auto-scroll is the likely cause, but that is not confirmed. It makes the E2E test "drags cards within and between columns" fail in roughly 1 run in 5.
 
 ## Suggested order
 
