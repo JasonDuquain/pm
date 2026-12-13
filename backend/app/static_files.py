@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -43,13 +43,15 @@ def root():
   <body>
     <h1>Project Management MVP</h1>
     <p>FastAPI backend is running.</p>
-    <p>Try <code>/api/hello</code> or <code>/health</code>.</p>
+    <p>Try <code>/health</code> or <code>/docs</code>.</p>
   </body>
 </html>"""
 
 
 @router.get("/{full_path:path}", include_in_schema=False)
 def static_fallback(full_path: str):
+    if full_path.startswith("api/"):
+        raise HTTPException(status_code=404, detail="Not found")
     if not STATIC_DIR:
         return HTMLResponse("Not found", status_code=404)
 

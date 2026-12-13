@@ -1,142 +1,195 @@
 import json
-import sqlite3
+from datetime import date
 
 import httpx
 from fastapi import HTTPException
+from pydantic import ValidationError
 
-from . import board as board_store
+from . import cards
+from .boards import BoardContext, InvalidChange, list_labels, list_members
 from .config import OPENROUTER_BASE_URL, OPENROUTER_MODEL, get_openrouter_api_key
 from .models import (
+    ArchiveCardAction,
+    CardDetails,
     ChatAction,
     ChatHistoryItem,
     CreateCardAction,
+    CreateColumnAction,
     DeleteCardAction,
     MoveCardAction,
+    RenameColumnAction,
     StructuredChatOutput,
     UpdateCardAction,
 )
 
+HISTORY_LIMIT = 20
 
-def parse_structured_output(content: str) -> StructuredChatOutput:
-    try:
-        data = json.loads(content)
-    except json.JSONDecodeError as exc:
-        trimmed = content.strip()
-        start = trimmed.find("{")
-        end = trimmed.rfind("}")
-        if start != -1 and end != -1 and end > start:
-            try:
-                data = json.loads(trimmed[start : end + 1])
-            except json.JSONDecodeError as inner_exc:
-                raise HTTPException(
-                    status_code=502, detail="OpenRouter returned invalid JSON"
-                ) from inner_exc
-        else:
-            raise HTTPException(status_code=502, detail="OpenRouter returned invalid JSON") from exc
-    return StructuredChatOutput.model_validate(data)
+INSTRUCTIONS = """\
+You are the assistant in a project management app, helping with one Kanban board.
+Reply only with JSON in this shape, with no other text or keys:
+{"reply": string, "actions": [action, ...]}
+
+Keep replies to 1-2 sentences unless the user asks for detail. Use only the board data
+below: never invent columns, cards, labels or people, and never say you lack the data.
+Refer to cards and columns by title in the reply, not by ID.
+
+Actions (IDs are the integers from the board data; leave out optional fields you are not setting):
+- {"type": "create_card", "columnId": int, "title": string, <card fields>, "position"?: int}
+- {"type": "update_card", "cardId": int, "title"?: string, <card fields>}
+- {"type": "move_card", "cardId": int, "columnId": int, "position"?: int}
+- {"type": "archive_card", "cardId": int}
+- {"type": "delete_card", "cardId": int}
+- {"type": "create_column", "title": string, "position"?: int}
+- {"type": "rename_column", "columnId": int, "title": string}
+
+Card fields, all optional:
+- "details"?: string
+- "priority"?: "none" | "low" | "medium" | "high" | "urgent"
+- "dueDate"?: "YYYY-MM-DD"
+- "assignee"?: the username of a member
+- "labels"?: array of existing label names, replacing the card's labels
+
+Positions start at 0; leave them out to use the end. Only act when the user asks for a
+change. Prefer archiving to deleting unless the user says delete."""
 
 
-def call_openrouter(messages: list[dict[str, str]]) -> tuple[str, str | None]:
+def _bad_reply() -> HTTPException:
+    return HTTPException(
+        status_code=502, detail="The assistant gave an unusable reply. Please try again."
+    )
+
+
+def call_openrouter(messages: list[dict[str, str]]) -> str:
     api_key = get_openrouter_api_key()
     if not api_key:
-        raise HTTPException(status_code=500, detail="OPENROUTER_API_KEY not configured")
-
-    payload = {
-        "model": OPENROUTER_MODEL,
-        "messages": messages,
-        "temperature": 0,
-    }
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-    }
+        raise HTTPException(status_code=503, detail="OPENROUTER_API_KEY is not configured")
 
     try:
         response = httpx.post(
             f"{OPENROUTER_BASE_URL}/chat/completions",
-            json=payload,
-            headers=headers,
-            timeout=20,
+            json={"model": OPENROUTER_MODEL, "messages": messages, "temperature": 0},
+            headers={"Authorization": f"Bearer {api_key}"},
+            timeout=60,
         )
-    except httpx.RequestError as exc:
-        raise HTTPException(status_code=502, detail="OpenRouter request failed") from exc
+        response.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=502, detail="The assistant is unavailable right now"
+        ) from exc
 
-    if response.status_code >= 400:
-        raise HTTPException(status_code=502, detail="OpenRouter returned an error")
-
-    data = response.json()
-    choices = data.get("choices", [])
-    if not choices:
-        raise HTTPException(status_code=502, detail="OpenRouter response missing choices")
-    message_data = choices[0].get("message")
-    if not message_data or "content" not in message_data:
-        raise HTTPException(status_code=502, detail="OpenRouter response missing content")
-    return str(message_data["content"]).strip(), data.get("model")
+    try:
+        content = response.json()["choices"][0]["message"]["content"]
+    except (ValueError, LookupError, TypeError) as exc:
+        raise _bad_reply() from exc
+    if not isinstance(content, str):
+        raise _bad_reply()
+    return content
 
 
-def build_structured_messages(board: dict, history: list[ChatHistoryItem], message: str) -> list[dict[str, str]]:
-    summary_parts = []
-    column_titles = []
-    columns = board.get("columns", [])
-    cards = board.get("cards", {})
-    for column in columns:
-        column_titles.append(str(column.get("title")))
-        card_titles = [cards[card_id]["title"] for card_id in column.get("cardIds", []) if card_id in cards]
-        summary_parts.append(f"{column.get('title')}: {', '.join(card_titles) if card_titles else 'No cards'}")
-    board_summary = " | ".join(summary_parts)
-    column_summary = ", ".join(column_titles)
-    schema_hint = (
-        "You are a Kanban assistant. Reply only as JSON with this shape:\n"
-        "{\"reply\": string, \"actions\": [action, ...]}\n"
-        "Keep replies concise (1-2 sentences) unless the user requests detail.\n"
-        "Board data is ALWAYS provided below. Never claim you lack board data.\n"
-        "If asked to summarize the project or board, use ONLY the provided board data.\n"
-        "List the columns exactly as provided and mention a few key cards. Do not invent columns or cards.\n"
-        "Action types:\n"
-        "- create_card: {\"type\": \"create_card\", \"columnId\": string, \"title\": string, "
-        "\"details\": string, \"position\": number|null}\n"
-        "- update_card: {\"type\": \"update_card\", \"cardId\": string, \"title\": string|null, "
-        "\"details\": string|null}\n"
-        "- move_card: {\"type\": \"move_card\", \"cardId\": string, \"columnId\": string, "
-        "\"position\": number|null}\n"
-        "- delete_card: {\"type\": \"delete_card\", \"cardId\": string}\n"
-        "Do not include any extra keys or text.\n\n"
-        f"Board columns (authoritative): {column_summary}\n"
-        f"Board summary (authoritative): {board_summary}\n"
-        f"Current board data (JSON):\n{json.dumps(board, indent=2)}"
+def parse_reply(content: str) -> StructuredChatOutput:
+    """Read the reply's JSON, ignoring any text or code fence around it."""
+    start, end = content.find("{"), content.rfind("}")
+    try:
+        return StructuredChatOutput.model_validate_json(content[start : end + 1])
+    except ValidationError as exc:
+        raise _bad_reply() from exc
+
+
+def build_messages(
+    board: dict, history: list[ChatHistoryItem], message: str, username: str, today: date
+) -> list[dict[str, str]]:
+    labels = {label["id"]: label["name"] for label in board["labels"]}
+    usernames = {member["id"]: member["username"] for member in board["members"]}
+
+    def describe(card: dict) -> dict:
+        described = {
+            "id": card["id"],
+            "title": card["title"],
+            "details": card["details"],
+            "priority": card["priority"],
+            "dueDate": card["dueDate"],
+            "assignee": usernames.get(card["assigneeId"]),
+            "labels": [labels[label_id] for label_id in card["labelIds"]],
+        }
+        # Leaving out empty fields keeps the prompt short.
+        return {
+            key: value
+            for key, value in described.items()
+            if value and (key, value) != ("priority", "none")
+        }
+
+    data = {
+        "title": board["board"]["title"],
+        "description": board["board"]["description"],
+        "members": list(usernames.values()),
+        "labels": list(labels.values()),
+        "columns": [
+            {
+                "id": column["id"],
+                "title": column["title"],
+                "cards": [describe(board["cards"][str(card_id)]) for card_id in column["cardIds"]],
+            }
+            for column in board["columns"]
+        ],
+    }
+    system = (
+        f"{INSTRUCTIONS}\n\nToday is {today:%A} {today.isoformat()}. The user is {username}."
+        f"\n\nBoard data:\n{json.dumps(data, ensure_ascii=False)}"
     )
-    messages = [{"role": "system", "content": schema_hint}]
-    for item in history:
-        messages.append({"role": item.role, "content": item.content})
-    messages.append({"role": "user", "content": message})
-    return messages
+    return [
+        {"role": "system", "content": system},
+        *({"role": item.role, "content": item.content} for item in history[-HISTORY_LIMIT:]),
+        {"role": "user", "content": message},
+    ]
 
 
-def apply_actions(conn: sqlite3.Connection, board_id: int, actions: list[ChatAction]) -> None:
-    """Apply the AI's actions, skipping any that refer to a missing card or column."""
+def _card_fields(ctx: BoardContext, action: CardDetails) -> dict:
+    """Turn the AI's card fields, which use names, into ones that use IDs."""
+    fields = {
+        name: value
+        for name, value in action.changes().items()
+        if name in ("title", "details", "priority", "due_date") and value is not None
+    }
+    if action.assignee:
+        member_ids = {member["username"].lower(): member["id"] for member in list_members(ctx)}
+        if action.assignee.lower() not in member_ids:
+            raise InvalidChange(f"“{action.assignee}” is not on this board")
+        fields["assignee_id"] = member_ids[action.assignee.lower()]
+    if action.labels is not None:
+        label_ids = {label["name"].lower(): label["id"] for label in list_labels(ctx)}
+        for name in action.labels:
+            if name.lower() not in label_ids:
+                raise InvalidChange(f"There is no label called “{name}”")
+        fields["label_ids"] = [label_ids[name.lower()] for name in action.labels]
+    return fields
+
+
+def _apply_action(ctx: BoardContext, action: ChatAction) -> None:
+    match action:
+        case CreateCardAction():
+            cards.create_card(ctx, action.column_id, _card_fields(ctx, action), action.position)
+        case UpdateCardAction():
+            cards.update_card(ctx, action.card_id, _card_fields(ctx, action))
+        case MoveCardAction():
+            cards.move_card(ctx, action.card_id, action.column_id, action.position)
+        case ArchiveCardAction():
+            cards.set_archived(ctx, action.card_id, True)
+        case DeleteCardAction():
+            cards.delete_card(ctx, action.card_id)
+        case CreateColumnAction():
+            cards.create_column(ctx, action.title, action.position)
+        case RenameColumnAction():
+            cards.update_column(ctx, action.column_id, {"title": action.title})
+
+
+def apply_actions(ctx: BoardContext, actions: list[ChatAction]) -> list[str]:
+    """Apply the AI's actions, returning the reasons for any that were not possible."""
+    if not ctx.can("editor"):
+        return ["You can only view this board"] * len(actions)
+    skipped = []
     for action in actions:
-        if isinstance(action, CreateCardAction):
-            column_id = int(action.columnId)
-            if board_store.column_exists(conn, board_id, column_id):
-                board_store.create_card(
-                    conn, column_id, action.title, action.details, action.position
-                )
-            continue
-
-        card_id = int(action.cardId)
-        current_column_id = board_store.find_card_column(conn, board_id, card_id)
-        if current_column_id is None:
-            continue
-
-        if isinstance(action, UpdateCardAction):
-            board_store.update_card_text(conn, card_id, action.title, action.details)
-        elif isinstance(action, MoveCardAction):
-            target_column_id = int(action.columnId)
-            if board_store.column_exists(conn, board_id, target_column_id):
-                board_store.move_card(
-                    conn, card_id, current_column_id, target_column_id, action.position
-                )
-        elif isinstance(action, DeleteCardAction):
-            board_store.delete_card(conn, card_id, current_column_id)
-
-    conn.commit()
+        try:
+            _apply_action(ctx, action)
+        except InvalidChange as exc:
+            skipped.append(str(exc))
+    return skipped

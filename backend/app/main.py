@@ -1,14 +1,25 @@
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from . import routes, static_files
+from .boards import InvalidChange
 from .db import init_db
 
-app = FastAPI()
 
-
-@app.on_event("startup")
-def startup() -> None:
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
     init_db()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+@app.exception_handler(InvalidChange)
+def invalid_change(_request: Request, exc: InvalidChange) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, status_code=400)
 
 
 app.include_router(routes.router)
