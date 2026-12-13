@@ -1,6 +1,7 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import clsx from "clsx";
+import { TrashIcon } from "@/components/icons";
 import type { Card } from "@/lib/kanban";
 
 type KanbanCardProps = {
@@ -26,32 +27,29 @@ export const KanbanCard = ({ card, columnId, onDelete }: KanbanCardProps) => {
       ref={setNodeRef}
       style={style}
       className={clsx(
-        "rounded-2xl border border-transparent bg-white px-4 py-4 shadow-[0_12px_24px_rgba(3,33,71,0.08)]",
+        "relative shrink-0 cursor-grab rounded-lg border border-[var(--stroke)] bg-white p-3 shadow-[0_1px_3px_rgba(3,33,71,0.08)] hover:shadow-[0_4px_12px_rgba(3,33,71,0.12)]",
         "transition-all duration-150",
-        isDragging && "opacity-60 shadow-[0_18px_32px_rgba(3,33,71,0.16)]"
+        isDragging && "opacity-40"
       )}
       {...attributes}
       {...listeners}
       data-testid={`card-${card.id}`}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h4 className="font-display text-base font-semibold text-[var(--navy-dark)]">
-            {card.title}
-          </h4>
-          <p className="mt-2 text-sm leading-6 text-[var(--gray-text)]">
-            {card.details}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => onDelete(card.id)}
-          className="rounded-full border border-transparent px-2 py-1 text-xs font-semibold text-[var(--gray-text)] transition hover:border-[var(--stroke)] hover:text-[var(--navy-dark)]"
-          aria-label={`Delete ${card.title}`}
-        >
-          Remove
-        </button>
-      </div>
+      <h4 className="break-words pr-7 font-display text-sm font-semibold leading-5 text-[var(--navy-dark)]">
+        {card.title}
+      </h4>
+      <p className="mt-1 break-words text-sm leading-5 text-[var(--gray-text)]">
+        {card.details}
+      </p>
+      <button
+        type="button"
+        onClick={() => onDelete(card.id)}
+        className="absolute right-1.5 top-1.5 rounded-md p-1.5 text-[var(--gray-text)] transition hover:bg-[var(--secondary-purple)]/10 hover:text-[var(--secondary-purple)]"
+        aria-label={`Delete ${card.title}`}
+        title="Delete card"
+      >
+        <TrashIcon />
+      </button>
     </article>
   );
 };

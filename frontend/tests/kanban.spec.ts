@@ -52,3 +52,44 @@ test("moves a card between columns", async ({ page }) => {
   await page.mouse.up();
   await expect(targetColumn.getByText("Align roadmap themes")).toBeVisible();
 });
+
+test("deletes a card with the icon button", async ({ page }) => {
+  await login(page);
+  const title = `Delete me ${Date.now()}`;
+  const column = getColumnByTitle(page, "Discovery");
+  await column.getByRole("button", { name: /add a card/i }).click();
+  await column.getByPlaceholder("Card title").fill(title);
+  await column.getByRole("button", { name: /add card/i }).click();
+  const deleteButton = column.locator(`button[aria-label="Delete ${title}"]`);
+  await expect(deleteButton.locator("svg")).toBeVisible();
+  await deleteButton.click();
+  await expect(column.getByText(title)).toHaveCount(0);
+});
+
+test("uses the full width and resizes columns when the assistant is hidden", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await login(page);
+  const board = page.getByRole("region", { name: "Board columns" });
+  const column = getColumnByTitle(page, "Backlog");
+  await expect(column).toBeVisible();
+
+  const boardOverflow = await board.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(boardOverflow).toBe(0);
+  const widthWithChat = (await column.boundingBox())!.width;
+
+  await page.getByRole("button", { name: "AI assistant" }).click();
+  await expect(page.getByLabel("Chat message")).toBeHidden();
+  expect((await board.boundingBox())!.width).toBe(1280);
+  expect((await column.boundingBox())!.width).toBeGreaterThan(widthWithChat);
+});
+
+test("keeps a half-typed chat message when the board changes", async ({ page }) => {
+  await login(page);
+  await page.getByLabel("Chat message").fill("Draft message");
+  const column = getColumnByTitle(page, "Backlog");
+  await column.getByRole("button", { name: /add a card/i }).click();
+  await column.getByPlaceholder("Card title").fill("Keeps the draft");
+  await column.getByRole("button", { name: /add card/i }).click();
+  await expect(column.getByText("Keeps the draft").first()).toBeVisible();
+  await expect(page.getByLabel("Chat message")).toHaveValue("Draft message");
+});

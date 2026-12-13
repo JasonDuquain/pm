@@ -103,13 +103,13 @@ The database lives inside the container and no volume is mounted. The stop scrip
 - [ ] Mount a named volume at `/app/backend/data` in all three start scripts.
 - [ ] Document how to reset the data.
 
-### H4. Every card change replaces the page with a loading screen
+### H4. Every card change replaces the page with a loading screen (fixed)
 `frontend/src/app/page.tsx:39, 278`. Reproduced.
 
 Adding, moving or deleting a card calls `refreshBoard()`, which sets `isLoading` and unmounts the whole board and chat. The screen flashes and any half-typed chat message is lost.
 
 **Action**
-- [ ] Show the loading screen only when there is no board yet, and refresh in the background otherwise.
+- [x] Show the loading screen only when there is no board yet, and refresh in the background otherwise.
 
 ### H5. Cards cannot be edited in the UI
 `frontend/src/components/KanbanCard.tsx`. Reproduced: there is no edit control.
@@ -258,7 +258,8 @@ By reading, except the label colour, which was measured.
 
 Actions:
 
-- [ ] Fix the label colour and link the login labels.
+- [x] Fix the label colour.
+- [ ] Link the login labels.
 - [ ] Add dnd-kit's `KeyboardSensor`.
 - [ ] Decide whether to darken the gray, as it is part of the agreed colour scheme.
 
@@ -284,7 +285,7 @@ Not defects now, but they must change before the app is used beyond one local ma
 
 1. **Safety:** C1, C2, H6. Done.
 2. **Test foundation:** M10, so later changes are protected.
-3. **Data and failures:** H7 is done; H1, H2, H3, H4, M1, M2, M3.
+3. **Data and failures:** H4 and H7 are done; H1, H2, H3, M1, M2, M3.
 4. **Backend cleanup:** M5 is done; M4, M6, M8 and M9 can now be done in the new modules.
 5. **Missing feature:** H5, with M7 and M13.
 6. **Upkeep:** M11, M12, then the Low items.

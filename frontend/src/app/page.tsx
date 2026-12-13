@@ -28,7 +28,6 @@ export default function Home() {
   const [board, setBoard] = useState<BoardData | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [username, setUsername] = useState<string>(CREDENTIALS.username);
-  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [boardError, setBoardError] = useState<string | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -36,15 +35,12 @@ export default function Home() {
   const [isChatSending, setIsChatSending] = useState(false);
 
   const refreshBoard = useCallback(async () => {
-    setIsLoading(true);
     setBoardError(null);
     try {
       const payload = await fetchBoard(username);
       setBoard(toBoardData(payload));
     } catch (err) {
       setBoardError("Unable to load the board from the server.");
-    } finally {
-      setIsLoading(false);
     }
   }, [username]);
 
@@ -275,7 +271,7 @@ export default function Home() {
     );
   }
 
-  if (isLoading || !board) {
+  if (!board) {
     return (
       <div className="relative min-h-screen overflow-hidden">
         <div className="pointer-events-none absolute left-0 top-0 h-[420px] w-[420px] -translate-x-1/3 -translate-y-1/3 rounded-full bg-[radial-gradient(circle,_rgba(32,157,215,0.25)_0%,_rgba(32,157,215,0.05)_55%,_transparent_70%)]" />
@@ -294,12 +290,10 @@ export default function Home() {
   }
 
   return (
-    <div>
+    <div className="flex min-h-dvh flex-col lg:h-dvh">
       {boardError ? (
-        <div className="mx-auto max-w-[1500px] px-6 pt-6">
-          <div className="rounded-2xl border border-[var(--stroke)] bg-white/90 px-4 py-3 text-sm text-[var(--secondary-purple)] shadow-[var(--shadow)]">
-            {boardError}
-          </div>
+        <div className="border-b border-[var(--stroke)] bg-white px-4 py-3 text-sm font-semibold text-[var(--secondary-purple)]">
+          {boardError}
         </div>
       ) : null}
       <KanbanBoard
